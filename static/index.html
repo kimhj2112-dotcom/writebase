@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WRITEBASE — 글감 리서치</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;900&family=Noto+Sans+KR:wght@400;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="masthead"><a href="/" class="wordmark">WRITEBASE</a><span class="masthead-tag">글 재료 리서치 데스크</span></div>
+
+  <header class="hero">
+    <p class="kicker">FACT-FIRST RESEARCH</p>
+    <h1>오늘 쓸 글의 재료,<br>사실이 다른 것부터.</h1>
+    <p class="dek">기사 링크나 주제를 넣으면 기사 원문, 구글·네이버 뉴스, 유튜브 요약, 공감 댓글, 쓰레드·인스타그램 글을 모아 반복되는 내용은 빼고 출처마다 다른 사실만 표로 정리합니다.</p>
+
+    <form id="form" class="search">
+      <label class="field">
+        <span class="kicker">기사 링크</span>
+        <input id="url" type="url" placeholder="https://n.news.naver.com/mnews/article/...">
+      </label>
+      <label class="field">
+        <span class="kicker">주제 · 검색어 <em>(링크만 넣으면 기사 제목으로 자동 설정)</em></span>
+        <input id="topic" type="text" placeholder="예: 원달러 환율 1500원">
+      </label>
+      <details class="field">
+        <summary class="kicker">쓰레드 · 인스타 글 직접 붙여넣기 (선택)</summary>
+        <textarea id="social" rows="5" placeholder="게시물마다 빈 줄로 구분. URL을 함께 붙이면 원문 링크로 표시됩니다."></textarea>
+      </details>
+      <div class="actions">
+        <button id="go" class="btn" type="submit">재료 모으기</button>
+        <ul id="sources" class="source-status"></ul>
+      </div>
+      <p id="formError" class="error" hidden></p>
+    </form>
+  </header>
+
+  <section id="archive" class="section archive" hidden>
+    <div class="archive-head">
+      <div>
+        <p class="kicker">ARCHIVE</p>
+        <h2 class="sub archive-title">지난 분석 <span id="archiveCount" class="count-badge"></span></h2>
+      </div>
+      <input id="archiveFilter" type="search" placeholder="제목·주제로 찾기">
+    </div>
+    <ol id="archiveList" class="archive-list"></ol>
+    <button id="archiveMore" class="btn btn-outline archive-more" type="button" hidden>더 보기</button>
+  </section>
+
+  <section id="progress" class="section" hidden>
+    <p class="kicker">수집 현황 — <span id="topicLabel"></span></p>
+    <ol id="steps" class="steps"></ol>
+  </section>
+
+  <main id="result" class="section" hidden>
+    <p class="kicker">BRIEF</p>
+    <h2 id="headline" class="headline"></h2>
+    <p id="overview" class="overview"></p>
+
+    <div class="toolbar">
+      <div id="filters" class="filters" role="tablist"></div>
+      <div class="toolbar-actions">
+        <button id="copyMd" class="btn btn-outline" type="button">마크다운 복사</button>
+        <button id="saveDrive" class="btn btn-outline btn-drive" type="button" title="구글 드라이브 writebase 폴더에 저장">
+          <svg class="drive-icon" viewBox="0 0 87.3 78" aria-hidden="true">
+            <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
+            <path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z" fill="#00ac47"/>
+            <path d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z" fill="#ea4335"/>
+            <path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/>
+            <path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/>
+            <path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
+          </svg>
+          <span>드라이브에 저장</span>
+        </button>
+        <button id="castTv" class="btn btn-outline btn-drive" type="button" title="같은 와이파이·핫스팟에 연결된 스마트 TV에 띄우기">
+          <svg class="drive-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="13" rx="1"/><path d="M8 21h8M12 17v4"/><path d="M6 13.5a3 3 0 0 1 3 3M6 10.5a6 6 0 0 1 6 6"/>
+          </svg>
+          <span>TV로 전송</span>
+        </button>
+      </div>
+      <p id="saveStatus" class="save-status" hidden></p>
+    </div>
+
+    <div class="table-wrap">
+      <table class="facts">
+        <thead>
+          <tr><th>구분</th><th>제목 · 원문링크</th><th>짧은 요약</th><th>이 출처만의 사실</th><th>다른 점</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <div class="grid-2">
+      <section>
+        <h3 class="sub">출처마다 엇갈리는 사실</h3>
+        <div id="conflicts"></div>
+      </section>
+      <section>
+        <h3 class="sub">공통으로 확인된 사실</h3>
+        <ul id="common" class="bullets"></ul>
+        <h3 class="sub">글쓰기 각도</h3>
+        <ol id="angles" class="bullets numbered"></ol>
+      </section>
+    </div>
+
+    <details class="raw">
+      <summary class="kicker">수집 원자료 전체 보기 (<span id="rawCount">0</span>건)</summary>
+      <div id="raw"></div>
+    </details>
+
+    <!-- 글작성 메모지: 결과 화면 오른쪽 아래, 머리줄을 끌어 좌우 이동 -->
+    <aside id="memo" class="memo" aria-label="글작성 메모지">
+      <div id="memoHandle" class="memo-head" title="끌어서 좌우로 이동">
+        <span class="kicker">✎ 메모 · WRITEBETTER</span>
+        <button id="memoToggle" class="memo-toggle" type="button" aria-label="접기" title="접기">–</button>
+      </div>
+      <form id="memoForm" class="memo-body">
+        <input id="memoTitle" type="text" placeholder="제목" maxlength="200" autocomplete="off">
+        <textarea id="memoText" rows="7" placeholder="본문 내용"></textarea>
+        <div class="memo-foot">
+          <span id="memoStatus" class="memo-status"></span>
+          <button id="memoSave" class="btn memo-save" type="submit">저장</button>
+        </div>
+      </form>
+    </aside>
+  </main>
+
+  <dialog id="tvDialog" class="tv-dialog">
+    <form method="dialog" class="tv-close-row"><p class="kicker">TV로 전송</p><button class="tv-x" aria-label="닫기">×</button></form>
+    <p id="tvSent" class="tv-sent"></p>
+    <div id="tvNet" class="tv-netline"></div>
+    <div id="tvPanel"></div>
+    <details class="tv-help">
+      <summary class="kicker">TV가 목록에 없을 때 · IP 직접 입력</summary>
+      <ol>
+        <li>TV를 켜고, 노트북과 TV를 <b>같은 와이파이</b>에 연결하세요. 밖에서는 휴대폰 핫스팟을 켜고 둘 다 그 핫스팟에 연결합니다. 블루투스로는 화면이 전송되지 않습니다.</li>
+        <li>삼성 TV: 설정 › 일반 › 외부 기기 관리자 › 기기 연결 관리자에서 '액세스 알림'을 켜 두세요.</li>
+        <li>TV의 IP 주소(TV 설정 › 일반 › 네트워크 › 네트워크 상태 › IP 설정)를 아래에 넣고 연결할 수도 있습니다.</li>
+      </ol>
+      <form id="tvManual" class="tv-manual"><input id="tvManualIp" placeholder="예: 192.168.0.23" inputmode="decimal"><button class="btn btn-outline" type="submit">이 IP로 연결</button></form>
+    </details>
+  </dialog>
+
+  <footer class="footer">
+    <span class="wordmark">WRITEBASE</span>
+    <span>Gemini · Google News · Naver · Meta AI · Claude</span>
+    <span>댓글·SNS는 여론이며 사실 확인이 필요합니다.</span>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WRITEBASE TV</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600&family=Noto+Sans+KR:wght@400;700&family=IBM+Plex+Mono:wght@600&display=swap" rel="stylesheet">
+  <style>
+    /* 3m 거리에서 읽히도록 큰 글씨. 인터넷이 없는 핫스팟에서도 글꼴만 기본 글꼴로 바뀔 뿐 동작함 */
+    html, body { margin: 0; background: #fff; color: #000; font-family: "Noto Sans KR", sans-serif; }
+    .bar { background: #000; color: #fff; display: flex; justify-content: space-between; align-items: baseline; padding: 18px 48px; }
+    .mark { font: 900 30px "Noto Serif KR", serif; letter-spacing: .14em; }
+    .live { font: 600 18px "IBM Plex Mono", monospace; color: #bdbdbd; }
+    main { padding: 40px 64px 120px; }
+    .kicker { font: 600 20px "IBM Plex Mono", monospace; letter-spacing: .08em; margin: 0 0 12px; }
+    h1 { font: 400 60px/1.12 "Noto Serif KR", serif; margin: 0 0 24px; }
+    .overview { font: 28px/1.6 "Noto Serif KR", serif; margin: 0 0 40px; max-width: 1500px; }
+    h2 { font: 600 36px "Noto Serif KR", serif; border-top: 2px solid #000; padding-top: 16px; margin: 48px 0 20px; }
+    .row { display: flex; gap: 28px; border-bottom: 1px solid #ddd; padding: 22px 0; }
+    .tag { font: 600 18px "IBM Plex Mono", monospace; border: 2px solid #000; padding: 4px 12px; white-space: nowrap; align-self: flex-start; }
+    .row .main { flex: 1; }
+    .title { font: 600 28px/1.35 "Noto Serif KR", serif; margin: 0 0 6px; }
+    .meta { font: 18px "IBM Plex Mono", monospace; color: #666; }
+    ul, ol { font: 25px/1.55 "Noto Serif KR", serif; margin: 10px 0 0; padding-left: 32px; }
+    li + li { margin-top: 8px; }
+    .summary { font-size: 24px; line-height: 1.55; color: #222; margin: 10px 0 0; }
+    .differs { font-size: 24px; line-height: 1.5; border-left: 5px solid #c8102e; padding-left: 16px; margin: 12px 0 0; }
+    .conflict { border-bottom: 1px solid #ddd; padding: 18px 0; }
+    .conflict h3 { font: 700 28px "Noto Sans KR", sans-serif; margin: 0 0 12px; }
+    .version { border-left: 4px solid #000; padding: 6px 0 6px 18px; margin-bottom: 10px; font: 25px/1.5 "Noto Serif KR", serif; }
+    .note { font-size: 22px; background: #f5f5f5; padding: 10px 16px; margin: 8px 0 0; }
+    .wait { display: flex; flex-direction: column; justify-content: center; min-height: 70vh; }
+    .wait h1 { font-size: 72px; }
+    .wait p { font-size: 30px; color: #666; }
+    .err { color: #c8102e; }
+  </style>
+</head>
+<body>
+  <div class="bar"><span class="mark">WRITEBASE</span><span id="live" class="live">연결 중…</span></div>
+  <main id="main">
+    <div class="wait"><p class="kicker">TV MODE</p><h1>준비 완료</h1><p>노트북에서 분석 결과의 'TV로 전송'을 누르면 여기에 표시됩니다.</p></div>
+  </main>
+  <script src="/tv.js"></script>
+</body>
+</html>
