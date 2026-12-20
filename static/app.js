@@ -499,6 +499,86 @@ function showSave(msg, isError = false) {
     status.classList.toggle("error", isError);
   };
 
+  /* 임시저장: 여러 개의 초안을 이 브라우저(localStorage)에 보관하고 다시 불러온다. */
+  const DKEY = "writebase.memo.drafts";
+  const draftsBox = $("#memoDrafts"), draftList = $("#memoDraftList");
+  let drafts = JSON.parse(localStorage.getItem(DKEY) || "[]");
+  const saveDrafts = () => localStorage.setItem(DKEY, JSON.stringify(drafts));
+  const stamp = (t) => new Date(t).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const findDraft = (id) => drafts.find((d) => d.id === id);
+  // 작성 중인 내용이 임시저장본과 달라 불러오면 사라지는지
+  const dirty = () => {
+    const d = findDraft(st.draftId);
+    if (!title.value.trim() && !text.value.trim()) return false;
+    return !d || d.title !== title.value || d.body !== text.value;
+  };
+
+  function renderDrafts() {
+    draftsBox.hidden = !drafts.length;
+    $("#memoDraftCount").textContent = drafts.length;
+    draftList.innerHTML = drafts.map((d) => `
+      <li class="${d.id === st.draftId ? "active" : ""}">
+        <button type="button" class="memo-draft-load" data-id="${d.id}" title="불러오기">
+          <b>${esc(d.title.trim() || "(제목 없음)")}</b><small>${stamp(d.savedAt)}</small>
+        </button>
+        <button type="button" class="memo-draft-del" data-id="${d.id}" aria-label="삭제" title="삭제">×</button>
+      </li>`).join("");
+  }
+
+  function loadInto(d) {
+    title.value = d?.title || "";
+    text.value = d?.body || "";
+    st.title = title.value;
+    st.body = text.value;
+    st.draftId = d?.id || null;
+    persist();
+    renderDrafts();
+  }
+
+  $("#memoDraft").addEventListener("click", () => {
+    if (!title.value.trim() && !text.value.trim()) return show("임시저장할 내용이 없습니다.", true);
+    let d = findDraft(st.draftId);
+    if (!d) {
+      d = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) };
+      st.draftId = d.id;
+      persist();
+    } else {
+      drafts = drafts.filter((x) => x !== d);
+    }
+    Object.assign(d, { title: title.value, body: text.value, savedAt: Date.now() });
+    drafts.unshift(d); // 최근 것이 위로
+    saveDrafts();
+    renderDrafts();
+    show(`임시저장됨 · ${stamp(d.savedAt)}`);
+  });
+
+  draftList.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-id]");
+    if (!btn) return;
+    const d = findDraft(btn.dataset.id);
+    if (!d) return;
+    if (btn.classList.contains("memo-draft-del")) {
+      if (!confirm(`'${d.title.trim() || "(제목 없음)"}' 임시저장본을 삭제할까요?`)) return;
+      drafts = drafts.filter((x) => x !== d);
+      saveDrafts();
+      if (st.draftId === d.id) { st.draftId = null; persist(); }
+      renderDrafts();
+      return show("임시저장본을 삭제했습니다.");
+    }
+    if (d.id === st.draftId && !dirty()) return;
+    if (dirty() && !confirm("작성 중인 내용이 임시저장되지 않았습니다. 버리고 불러올까요?")) return;
+    loadInto(d);
+    show(`불러옴 · ${stamp(d.savedAt)} 임시저장본`);
+    text.focus();
+  });
+
+  $("#memoNew").addEventListener("click", () => {
+    if (dirty() && !confirm("작성 중인 내용이 임시저장되지 않았습니다. 버리고 새로 쓸까요?")) return;
+    loadInto(null);
+    show("새 메모지");
+    title.focus();
+  });
+
   $("#memoForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!title.value.trim()) return show("제목을 입력해 주세요.", true), title.focus();
@@ -513,9 +593,12 @@ function showSave(msg, isError = false) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       show(`저장됨 · writebetter/${data.name}`);
-      title.value = text.value = "";
-      st.title = st.body = "";
-      persist();
+      // 정식 저장이 끝난 글의 임시저장본은 정리
+      if (findDraft(st.draftId)) {
+        drafts = drafts.filter((x) => x.id !== st.draftId);
+        saveDrafts();
+      }
+      loadInto(null);
     } catch (err) {
       show(`저장 실패: ${err.message}`, true);
     } finally {
@@ -524,6 +607,7 @@ function showSave(msg, isError = false) {
     }
   });
 
+  renderDrafts();
   setCollapsed(!!st.collapsed);
 })();
 

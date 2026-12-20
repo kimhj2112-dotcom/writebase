@@ -123,8 +123,16 @@
         <textarea id="memoText" rows="7" placeholder="본문 내용"></textarea>
         <div class="memo-foot">
           <span id="memoStatus" class="memo-status"></span>
-          <button id="memoSave" class="btn memo-save" type="submit">저장</button>
+          <span class="memo-actions">
+            <button id="memoDraft" class="btn btn-outline memo-save" type="button" title="이 브라우저에 임시저장">임시저장</button>
+            <button id="memoNew" class="btn btn-outline memo-save" type="button" title="새 메모지 열기">새글</button>
+            <button id="memoSave" class="btn memo-save" type="submit">저장</button>
+          </span>
         </div>
+        <details id="memoDrafts" class="memo-drafts" hidden>
+          <summary>임시저장 목록 (<span id="memoDraftCount">0</span>)</summary>
+          <ul id="memoDraftList"></ul>
+        </details>
       </form>
     </aside>
   </main>
