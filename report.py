@@ -12,7 +12,7 @@ CATEGORY = {
 
 
 def drive_dir():
-    return Path(os.getenv("DRIVE_DIR", r"G:\내 드라이브\writebase"))
+    return Path(os.getenv("DRIVE_DIR", r"G:\내 드라이브\writebase" if os.name == "nt" else Path.home() / "GoogleDrive" / "writebase"))
 
 
 def drive_available():
@@ -92,7 +92,7 @@ def save_to_drive(job):
 
 # ---------- 글작성 메모지 → 구글 드라이브 writebetter 폴더 ----------
 def memo_dir():
-    return Path(os.getenv("MEMO_DIR", r"G:\내 드라이브\writebetter"))
+    return Path(os.getenv("MEMO_DIR", r"G:\내 드라이브\writebetter" if os.name == "nt" else Path.home() / "GoogleDrive" / "writebetter"))
 
 
 def save_memo(title, body, job=None):
