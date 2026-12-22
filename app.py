@@ -111,7 +111,7 @@ def run_job(job_id, url, topic, social_text):
             return manual + meta_ai.search_social(topic)
         if manual:
             return manual
-        raise RuntimeError("ego 브라우저 미연결 (.env의 EGO_CDP_URL 설정 또는 SNS 글 직접 붙여넣기)")
+        raise RuntimeError("Meta AI 미연결 (리눅스: claude CLI·크롬, 윈도우: .env의 EGO_CDP_URL — 또는 SNS 글 직접 붙여넣기)")
 
     tasks = {"google_news": c_google, "naver": c_naver, "youtube": c_youtube, "social": c_social}
 

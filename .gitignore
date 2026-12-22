@@ -9,4 +9,4 @@ history/
 .venv/
 venv/
 node_modules/
-logs/*.pid
+logs/

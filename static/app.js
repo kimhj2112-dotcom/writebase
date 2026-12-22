@@ -1,5 +1,5 @@
 const $ = (s) => document.querySelector(s);
-const SOURCE_LABELS = { gemini: "Gemini", naver_api: "Naver API", ego: "ego 브라우저", claude: "Claude", drive: "구글 드라이브" };
+const SOURCE_LABELS = { gemini: "Gemini", naver_api: "Naver API", ego: "Meta AI", claude: "Claude", drive: "구글 드라이브" };
 const CAT_OF = {
   article: "기사원문", google_news: "구글뉴스", naver_news: "네이버", naver_blog: "네이버", naver_cafe: "네이버",
   naver_web: "네이버", youtube: "유튜브", comment: "댓글", threads: "쓰레드", instagram: "인스타그램",

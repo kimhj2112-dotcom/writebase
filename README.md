@@ -27,7 +27,15 @@ copy .env.example .env      # 키 입력
 python app.py               # http://127.0.0.1:5077
 ```
 
-## ego 브라우저 연결 (쓰레드·인스타)
+## 리눅스: Claude in Chrome → meta.ai (쓰레드·인스타)
+
+리눅스에서는 따로 설정할 것이 없습니다. 앱이 `claude -p --chrome`을 불러, 평소 쓰는 구글 크롬에 새 탭을 열고 meta.ai에 물은 뒤 탭을 닫습니다 (한 번에 1~2분).
+
+- 구글 크롬이 켜져 있고, Claude 확장이 설치·로그인돼 있고, 그 크롬에서 meta.ai에 로그인돼 있어야 합니다.
+- Claude Code CLI(`claude`)가 로그인돼 있어야 합니다. `.env`의 `ANTHROPIC_API_KEY`는 이 단계에 넘기지 않습니다 (구독 로그인으로 돕니다).
+- 모델은 `META_AI_CLAUDE_MODEL`(기본 `sonnet`). 리눅스에서도 아래 ego 방식을 쓰려면 `META_AI_BACKEND=cdp`.
+
+## 윈도우: ego 브라우저 연결 (쓰레드·인스타)
 
 1. `start-ego.bat` 실행 → 작업용 ego 창이 따로 열림 (전용 프로필 `.ego-profile`, 포트 9222)
    - ego(Chromium 136+)는 기본 프로필에서 디버깅 포트를 막기 때문에 평소 쓰는 창에는 붙을 수 없습니다.
@@ -65,7 +73,7 @@ collectors/
   google_news.py       구글 뉴스 RSS
   naver.py             네이버 Open API 검색 + 공감순 댓글
   gemini.py            유튜브 검색·영상 요약, 네이버 대체 검색
-  meta_ai.py           ego 브라우저 → meta.ai (쓰레드·인스타)
+  meta_ai.py           meta.ai (쓰레드·인스타) — 리눅스: Claude in Chrome, 윈도우: ego 브라우저
 tv.py                  TV로 전송 (전송 상태, 네트워크·방화벽 확인)
 tv_devices.py          TV 찾기(SSDP) · 삼성 TV 자동 연결 · 오류 안내
 tv-setup.ps1           지금 와이파이를 '개인'으로 + 5077 포트 허용 (관리자)

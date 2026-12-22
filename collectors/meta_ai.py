@@ -8,10 +8,18 @@ ego 브라우저(크로미움 계열)를 원격 디버깅 포트로 띄워 두�
 
 EGO_CDP_URL이 없으면 EGO_BROWSER_PATH(실행 파일) + 전용 프로필로 직접 실행한다.
 처음 한 번은 열린 창에서 meta.ai에 로그인해야 한다.
+
+리눅스에서는 기본으로 Claude Code의 Claude in Chrome을 쓴다(META_AI_BACKEND=claude-chrome).
+`claude -p --chrome`이 평소 쓰는 구글 크롬(Claude 확장 설치·meta.ai 로그인)에 새 탭을 열어
+meta.ai에 묻고, 답에 있는 JSON 배열을 그대로 돌려준다. 크롬은 켜져 있어야 한다.
+META_AI_BACKEND=cdp 로 두면 리눅스에서도 위의 ego/CDP 방식을 쓴다.
 """
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -36,8 +44,16 @@ def _cdp_alive(cdp):
         return False
 
 
+def backend():
+    """'claude-chrome'(리눅스 기본) 또는 'cdp'(윈도우 기본: ego 브라우저)."""
+    default = "cdp" if os.name == "nt" else "claude-chrome"
+    return os.getenv("META_AI_BACKEND", default).strip().lower()
+
+
 def is_configured():
-    """CDP 주소가 실제로 응답하거나, 실행 파일 경로가 존재할 때만 True."""
+    """claude-chrome: claude CLI가 있을 때. cdp: CDP 주소가 응답하거나 실행 파일 경로가 있을 때."""
+    if backend() == "claude-chrome":
+        return bool(shutil.which("claude"))
     cdp = os.getenv("EGO_CDP_URL")
     if cdp and _cdp_alive(cdp):
         return True
@@ -100,9 +116,58 @@ def _parse(text):
     return None
 
 
-def search_social(topic):
-    if not is_configured():
-        raise RuntimeError("ego 브라우저 연결 정보(EGO_CDP_URL 또는 EGO_BROWSER_PATH)가 없습니다.")
+CLAUDE_TASK = """Claude in Chrome 도구로만 작업해. 다른 도구는 쓰지 마.
+1) 새 탭을 만들어 {url} 을 연다. 사용자의 다른 탭은 건드리지 않는다.
+2) Meta AI 채팅 입력창에 아래 [질문]을 한 글자도 바꾸지 말고 그대로 넣고 전송한다.
+3) Meta AI가 웹 검색을 마치고 답을 끝낼 때까지 기다린다(1~2분 걸릴 수 있다). 답이 더 이상 바뀌지 않으면 끝난 것이다.
+4) 그 답에 있는 JSON 배열을 그대로 옮긴다. 네가 지어내거나 고치거나 보태지 마. 배열이 비어 있으면 [] 그대로.
+5) 만든 탭을 닫는다.
+최종 답은 다른 말 없이 JSON 배열만 쓴다.
+로그인 창·생년월일 입력·약관 동의 같은 첫 사용 화면이 떠서 질문할 수 없으면 "GATE: <무엇이 떴는지>" 한 줄로만 답한다.
+
+[질문]
+{prompt}"""
+
+
+def _search_via_claude_chrome(topic, timeout=420):
+    """claude -p --chrome 으로 크롬의 meta.ai에 묻고 게시물 목록(JSON 배열)을 받는다."""
+    claude = shutil.which("claude")
+    if not claude:
+        raise RuntimeError("claude 명령을 찾지 못했습니다 (Claude Code CLI 설치 필요).")
+    env = dict(os.environ)
+    # .env의 API 키가 넘어가면 claude CLI가 로그인 대신 API 요금으로 돈다. 중첩 실행 표시도 지운다.
+    for k in ("ANTHROPIC_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
+        env.pop(k, None)
+    cmd = [
+        claude, "-p", "--chrome",
+        "--model", os.getenv("META_AI_CLAUDE_MODEL", "sonnet"),
+        "--allowedTools", "mcp__claude-in-chrome__*",
+        "--output-format", "json",
+        "--no-session-persistence",
+        CLAUDE_TASK.format(url=META_URL, prompt=_prompt(topic)),
+    ]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                           cwd=tempfile.gettempdir(), env=env, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("Claude in Chrome이 시간 안에 meta.ai 답을 가져오지 못했습니다.")
+    try:
+        data = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError(f"claude 실행 실패: {(r.stderr or r.stdout).strip()[:200]}")
+    answer = (data.get("result") or "").strip()
+    if data.get("is_error"):
+        raise RuntimeError(f"Claude in Chrome 오류: {answer[:200]}")
+    if answer.startswith("GATE"):
+        raise RuntimeError(f"크롬의 meta.ai에서 첫 사용 설정/로그인이 필요합니다 ({answer[5:].strip()[:120]}).")
+    posts = _parse(answer)
+    if posts is None:
+        raise RuntimeError(f"meta.ai 답에서 게시물 목록을 찾지 못했습니다: {answer[:150]}")
+    return posts
+
+
+def _search_via_cdp(topic):
+    """ego 브라우저(CDP 또는 전용 프로필 실행)에서 meta.ai에 직접 묻는다."""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
@@ -136,7 +201,13 @@ def search_social(topic):
             posts = _read_answer(page, prompt)
         finally:
             close()
+    return posts
 
+
+def search_social(topic):
+    if not is_configured():
+        raise RuntimeError("Meta AI 연결 정보가 없습니다 (리눅스: claude CLI, 윈도우: EGO_CDP_URL/EGO_BROWSER_PATH).")
+    posts = _search_via_claude_chrome(topic) if backend() == "claude-chrome" else _search_via_cdp(topic)
     out = []
     for p_ in posts:
         platform = (p_.get("platform") or "").lower()
