@@ -17,13 +17,17 @@ YT_RE = re.compile(r"https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch\?v=|shorts/
 
 
 def _model():
-    return os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+    from . import gemini_gate as gate
+    m = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+    return "gemini-flash-latest" if gate.is_paid_model(m) else m  # 유료 모델은 고르지 않는다
 
 
 def _call(parts, grounded=False, timeout=180):
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
-        raise RuntimeError("GEMINI_API_KEY가 설정되지 않았습니다.")
+    from . import gemini_gate as gate
+    try:  # 무료 키로만 (gemini_gate.py). 무료 키를 아직 안 넣었으면 대시보드 승인을 받는다
+        key = gate.text_key("writebase", "자료 조사")
+    except (gate.NeedApproval, gate.NoKey) as e:
+        raise RuntimeError(str(e)) from None
     body = {"contents": [{"parts": parts}]}
     if grounded:
         body["tools"] = [{"google_search": {}}]
