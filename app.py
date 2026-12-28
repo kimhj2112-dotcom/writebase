@@ -11,7 +11,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, redirect, request, send_from_directory
 
 ROOT = Path(__file__).resolve().parent
 
@@ -231,6 +231,39 @@ def status(job_id):
     if not job:
         return jsonify(error="작업을 찾을 수 없습니다."), 404
     return jsonify(job)
+
+
+def lan_ip():
+    """같은 와이파이의 다른 기기가 이 PC에 접속할 주소 (없으면 None). 실제로 패킷을 보내지 않는다."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            ip = s.getsockname()[0]
+        return None if ip.startswith("127.") else ip
+    except OSError:
+        return None
+
+
+@app.get("/r/<job_id>")
+def share_open(job_id):
+    """공유 링크: /r/<id> → 결과 화면(/#<id>)으로."""
+    if not history.ID_RE.match(job_id):
+        return jsonify(error="잘못된 링크입니다."), 404
+    return redirect(f"/#{job_id}")
+
+
+@app.get("/api/research/<job_id>/link")
+def share_link(job_id):
+    job, err = _finished_job(job_id)
+    if err:
+        return err
+    port = int(os.getenv("PORT", 5077))
+    ip = lan_ip() if os.getenv("HOST", "0.0.0.0") != "127.0.0.1" else None
+    return jsonify(
+        local=f"http://127.0.0.1:{port}/r/{job_id}",
+        lan=f"http://{ip}:{port}/r/{job_id}" if ip else None,
+    )
 
 
 @app.get("/api/history")

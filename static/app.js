@@ -235,6 +235,36 @@ $("#copyMd").addEventListener("click", async () => {
   setTimeout(() => ($("#copyMd").textContent = "마크다운 복사"), 1500);
 });
 
+// http(LAN 주소)에서는 navigator.clipboard가 막혀 있어 예전 방식으로도 시도
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = Object.assign(document.createElement("textarea"), { value: text });
+    ta.style.cssText = "position:fixed;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
+
+$("#copyLink").addEventListener("click", async () => {
+  if (!current) return;
+  const res = await fetch(`/api/research/${current.id}/link`);
+  const data = await res.json().catch(() => ({ error: "서버가 예전 버전입니다. 서버를 껐다 켜 주세요." }));
+  if (!res.ok || data.error) return showSave(data.error, true);
+  // 이 PC(127.0.0.1)에서 열었어도 다른 기기에서 열리게 LAN 주소를 우선
+  const onThisPc = ["127.0.0.1", "localhost"].includes(location.hostname);
+  const url = onThisPc ? data.lan || data.local : `${location.origin}/r/${current.id}`;
+  if (!(await copyText(url))) return showSave(`복사하지 못했습니다. 직접 복사하세요 · ${url}`, true);
+  showSave(`링크 복사됨 · ${url}${onThisPc && !data.lan ? " (이 PC에서만 열림)" : ""}`);
+  $("#copyLink").textContent = "복사됨";
+  setTimeout(() => ($("#copyLink").textContent = "링크 복사"), 1500);
+});
+
 $("#saveDrive").addEventListener("click", async () => {
   const btn = $("#saveDrive");
   btn.disabled = true;
