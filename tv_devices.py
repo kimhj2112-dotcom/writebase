@@ -1,7 +1,9 @@
 """같은 네트워크의 TV 찾기(SSDP) + 선택한 TV에 결과 화면 띄우기.
 
-- 삼성 스마트 TV(Tizen): 원격제어 API(wss 8002)로 TV 브라우저에 /tv 주소를 연다.
+- 삼성 스마트 TV(Tizen), 예전 펌웨어: 원격제어 API(wss 8002)로 TV 브라우저에 /tv 주소를 연다.
   처음 한 번 TV 화면에 '허용' 창이 뜨고, 받은 토큰은 .tv-tokens.json 에 저장해 다음부터는 바로 연결.
+- 삼성 스마트 TV, 최근 펌웨어(org.tizen.browser 없음): 주소 열기 명령을 무시하므로
+  결과 화면을 이미지로 만들어 DLNA로 보낸다 (tv_screen.py). 페이지는 노트북에서 넘긴다.
 - 그 밖의 TV·셋톱박스(LG, 크롬캐스트 등): 자동으로 열 수 없어 방법을 안내한다.
 - 연결은 TV가 실제로 /tv 페이지를 열어 서버에 접속했는지까지 확인한다. 실패하면 원인별 해결 방법을 돌려준다.
 """
@@ -20,6 +22,7 @@ from pathlib import Path
 import requests
 
 import tv
+import tv_screen
 
 ROOT = Path(__file__).resolve().parent
 TOKENS = ROOT / ".tv-tokens.json"
@@ -28,6 +31,8 @@ SSDP_ADDR = ("239.255.255.250", 1900)
 SEARCH_TARGETS = ["urn:dial-multiscreen-org:service:dial:1", "urn:schemas-upnp-org:device:MediaRenderer:1",
                   "urn:samsung.com:device:RemoteControlReceiver:1", "urn:lge-com:service:webos-second-screen:1", "ssdp:all"]
 CONNECTS = {}  # 연결 작업 id -> 상태
+SCREENS = {}   # 연결 작업 id -> {"shots": JPEG 목록, "control": TV 제어 주소, "fetched": {페이지: TV가 가져간 시각}}
+_page_lock = threading.Lock()
 
 
 class TvError(Exception):
@@ -208,7 +213,7 @@ async def _samsung_open(ip, url, token, set_stage):
 
             set_stage("launching")
             # 기본 브라우저(org.tizen.browser)를 주소와 함께 실행. 안 되는 모델은 삼성 인터넷 앱으로
-            for app_id, action in (("org.tizen.browser", "NATIVE_LAUNCH"), ("3201907018807", "DEEP_LINK")):
+            for app_id, action in (("org.tizen.browser", "NATIVE_LAUNCH"), ("3202010022079", "DEEP_LINK")):
                 await ws.send_str(json.dumps({"method": "ms.channel.emit", "params": {
                     "event": "ed.apps.launch", "to": "host",
                     "data": {"appId": app_id, "action_type": action, "metaTag": url}}}))
@@ -252,6 +257,83 @@ def _pc_url_for(tv_ip):
     return f"http://{ips[0]}:{tv.port()}/tv" if ips else None
 
 
+def _has_url_browser(ip):
+    """주소와 함께 열 수 있는 예전 브라우저 앱이 있는 TV인지."""
+    try:
+        return requests.get(f"http://{ip}:8001/api/v2/applications/org.tizen.browser", timeout=4).status_code == 200
+    except requests.RequestException:
+        return False
+
+
+def _open_browser(ip, url, stage):
+    since = time.time()
+    key = f"samsung:{ip}"
+    token = _load_tokens().get(key)
+    new_token = asyncio.run(_samsung_open(ip, url, token, stage))
+    if new_token and new_token != token:
+        _save_token(key, new_token)
+    stage("waiting_tv")
+    if not _wait_for_viewer(ip, since):
+        raise TvError("tv_cannot_reach")
+
+
+def _send_page(cid, index):
+    """index번째 페이지를 TV에 띄우고, TV가 실제로 이미지를 가져갔는지 확인한다."""
+    job, screen = CONNECTS[cid], SCREENS[cid]
+    since = time.time()
+    url = job["url"].rsplit("/", 1)[0] + f"/tv/screen/{cid}/{index}.jpg"
+    try:
+        tv_screen.show_image(screen["control"], url)
+    except (requests.RequestException, RuntimeError) as e:
+        raise TvError("screen_failed", str(e))
+    end = time.time() + 12
+    while time.time() < end:
+        if screen["fetched"].get(index, 0) >= since:
+            job["page"] = index
+            return
+        time.sleep(0.2)
+    raise TvError("tv_cannot_reach")
+
+
+def _open_screen(cid, control, stage):
+    stage("rendering")
+    try:
+        shots = tv_screen.render_pages(tv.port())
+    except Exception as e:
+        raise TvError("render_failed", str(e))
+    for old in list(SCREENS)[:-2]:  # 이미지가 메모리에 쌓이지 않게 최근 것만
+        SCREENS.pop(old, None)
+    SCREENS[cid] = {"shots": shots, "control": control, "fetched": {}}
+    CONNECTS[cid].update(mode="screen", page=0, pages=len(shots))
+    stage("waiting_tv")
+    with _page_lock:
+        _send_page(cid, 0)
+
+
+def screen_image(cid, index, remote_addr, fetched):
+    screen = SCREENS.get(cid)
+    if not screen or index >= len(screen["shots"]):
+        return None
+    if fetched and remote_addr == CONNECTS[cid]["device"].get("ip"):
+        screen["fetched"][index] = time.time()
+    return screen["shots"][index]
+
+
+def turn_page(cid, delta):
+    """노트북에서 TV 페이지 넘기기. 연결 작업 상태를 돌려준다."""
+    job = CONNECTS.get(cid)
+    if not job or cid not in SCREENS:
+        return None
+    with _page_lock:
+        index = max(0, min(job["pages"] - 1, job["page"] + delta))
+        try:
+            if index != job["page"]:
+                _send_page(cid, index)
+        except TvError as e:
+            return {**job, "status": "error", "error": explain(e.code, job, e.detail)}
+    return job
+
+
 def start_connect(device):
     cid = uuid.uuid4().hex[:10]
     CONNECTS[cid] = {"id": cid, "status": "running", "stage": "starting", "device": device, "error": None}
@@ -286,15 +368,19 @@ def _run_connect(cid):
                 raise TvError("manual_" + (kind if kind in ("lg", "cast") else "other"))
         if dev.get("power") and dev["power"] != "on":
             raise TvError("tv_off")
-        since = time.time()
-        key = f"samsung:{ip}"
-        token = _load_tokens().get(key)
-        new_token = asyncio.run(_samsung_open(ip, url, token, stage))
-        if new_token and new_token != token:
-            _save_token(key, new_token)
-        stage("waiting_tv")
-        if not _wait_for_viewer(ip, since):
-            raise TvError("tv_cannot_reach")
+        if time.time() - tv.VIEWERS.get(ip, 0) < 10:
+            pass  # TV가 이미 /tv 를 보고 있으면 화면이 알아서 바뀐다
+        else:
+            control = tv_screen.find_control(ip)
+            if control and not _has_url_browser(ip):
+                _open_screen(cid, control, stage)
+            else:
+                try:
+                    _open_browser(ip, url, stage)
+                except TvError as e:
+                    if not control or e.code not in ("no_browser", "tv_cannot_reach"):
+                        raise
+                    _open_screen(cid, control, stage)
         job.update(status="done", stage="done")
     except TvError as e:
         job.update(status="error", error=explain(e.code, job, e.detail))
@@ -342,13 +428,21 @@ def explain(code, job, detail=""):
         "tv_off": ("TV가 대기 모드입니다", ["리모컨으로 TV를 켠 뒤 [다시 시도]를 누르세요."], [retry]),
         "no_network": ("노트북이 네트워크에 연결돼 있지 않습니다", [
             "와이파이 또는 휴대폰 핫스팟에 연결한 뒤 다시 시도하세요."], [retry]),
-        "tv_cannot_reach": ("TV에서 인터넷 앱은 열렸지만 결과 페이지에 접속하지 못했습니다", (
+        "tv_cannot_reach": ("TV가 노트북에서 결과 화면을 가져가지 못했습니다", (
             ["Windows가 지금 네트워크를 '공용'으로 분류해 방화벽이 TV 접속을 막고 있습니다. 아래 [이 네트워크에서 TV 접속 허용]을 누르고 관리자 승인 창에서 '예'를 누른 뒤 다시 시도하세요."]
             if blocked else [
                 "휴대폰 핫스팟이라면, 핫스팟이 연결된 기기끼리의 통신을 막는 경우가 있습니다. 이때는 Win+K 화면 미러링을 쓰세요.",
                 "TV 화면에 오류가 보이면 주소가 맞는지 확인하세요: " + url,
                 "WRITEBASE 서버 창이 켜져 있는지 확인하세요.",
             ]), ([allow] if blocked else []) + [retry, mirror]),
+        "render_failed": ("TV용 화면을 만들지 못했습니다", [
+            "노트북에 크롬 또는 엣지가 설치돼 있는지 확인한 뒤 다시 시도하세요.",
+            f"TV의 인터넷 앱에서 주소를 직접 열 수도 있습니다: {url}",
+        ], [retry, mirror]),
+        "screen_failed": ("TV가 화면을 받지 않았습니다", [
+            "TV가 켜져 있는지 확인하고, 다른 앱을 쓰는 중이면 닫은 뒤 다시 시도하세요.",
+            "TV에 접속 허용 창이 떠 있으면 리모컨으로 [허용]을 누르세요.",
+        ], [retry, mirror]),
         "manual_lg": ("LG TV는 자동으로 열 수 없습니다", [
             "LG TV에서 '웹 브라우저' 앱을 열고 아래 주소를 입력하세요. 한 번 열어 두면 이후 전송은 자동으로 바뀝니다.",
             f"주소: {url}",

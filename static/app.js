@@ -291,6 +291,8 @@ let tvDevices = [];
 let tvLastDevice = null;
 let tvNetTimer = null;
 let tvSetupAt = 0;
+let tvNetBusy = false;
+let tvScreen = null; // 이미지로 전송한 작업 (페이지 넘기기용)
 
 async function api(url, opts) {
   // 서버가 꺼졌거나 예전 버전이면 JSON이 아닌 응답이 온다 → 안내 가능한 오류로 바꾼다
@@ -365,11 +367,16 @@ async function scanTvs() {
 
 async function refreshTvNet() {
   // 네트워크가 '공용'이면 TV가 노트북에 접속할 수 없으므로 미리 알려 준다
+  // 확인에 몇 초 걸리므로 앞선 확인이 끝나기 전에는 겹쳐 부르지 않는다
+  if (tvNetBusy) return;
+  tvNetBusy = true;
   let info;
   try {
     info = await api("/api/tv/info");
   } catch {
     return;
+  } finally {
+    tvNetBusy = false;
   }
   const wifi = info.networks[0];
   if (!wifi) {
@@ -390,6 +397,7 @@ async function connectTv(device) {
     starting: "연결 준비 중…",
     pairing: `${name}에 연결 중… <b>TV 화면에 '허용' 창이 뜨면 리모컨으로 [허용]을 누르세요.</b> (처음 한 번만)`,
     launching: "TV에서 인터넷 앱을 여는 중…",
+    rendering: "TV용 화면을 만드는 중… (10초쯤 걸립니다)",
     waiting_tv: "TV가 결과 페이지를 여는 중… (최대 30초)",
   };
   let job;
@@ -406,6 +414,7 @@ async function connectTv(device) {
     } catch (e) {
       return showTvError(e);
     }
+    if (job.status === "done" && job.mode === "screen") return showTvScreen(job);
     if (job.status === "done") {
       $("#tvPanel").innerHTML = `
         <div class="tv-ok"><p class="tv-ok-title">● ${name}에 표시했습니다</p>
@@ -413,6 +422,28 @@ async function connectTv(device) {
       return;
     }
     if (job.status === "error") return showTvError(job.error);
+  }
+}
+
+function showTvScreen(job) {
+  tvScreen = job;
+  $("#tvPanel").innerHTML = `
+    <div class="tv-ok"><p class="tv-ok-title">● ${esc(job.device.name || job.device.ip)}에 표시했습니다 · ${job.page + 1} / ${job.pages}쪽</p>
+    <p>아래 버튼으로 TV 화면을 넘기세요.</p>
+    <div class="tv-actions">
+      <button type="button" class="btn btn-outline" data-action="prev" ${job.page === 0 ? "disabled" : ""}>◀ 이전 쪽</button>
+      <button type="button" class="btn btn-outline" data-action="next" ${job.page === job.pages - 1 ? "disabled" : ""}>다음 쪽 ▶</button>
+    </div></div>`;
+}
+
+async function turnTvPage(delta) {
+  $("#tvPanel").querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  try {
+    const job = await postJSON("/api/tv/page", { id: tvScreen.id, delta });
+    if (job.status === "error") return showTvError(job.error);
+    showTvScreen(job);
+  } catch (e) {
+    showTvError(e);
   }
 }
 
@@ -434,6 +465,7 @@ $("#tvDialog").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-action]");
   if (!b) return;
   const act = b.dataset.action;
+  if (act === "prev" || act === "next") return turnTvPage(act === "next" ? 1 : -1);
   if (act === "rescan") return scanTvs();
   if (act === "retry") return tvLastDevice ? connectTv(tvLastDevice) : scanTvs();
   if (act === "mirror") {

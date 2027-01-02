@@ -394,6 +394,26 @@ def tv_connect_status(cid):
     return jsonify(job) if job else (jsonify(error="연결 작업을 찾을 수 없습니다."), 404)
 
 
+@app.post("/api/tv/page")
+def tv_page_turn():
+    err = _local_only()
+    if err:
+        return err
+    data = request.get_json(force=True) or {}
+    job = tv_devices.turn_page(str(data.get("id", "")), 1 if data.get("delta") == 1 else -1)
+    return jsonify(job) if job else (jsonify(error="TV 화면이 만료됐습니다. 다시 전송하세요."), 404)
+
+
+@app.get("/tv/screen/<cid>/<int:index>.jpg")
+def tv_screen_image(cid, index):
+    # TV는 HEAD로 먼저 확인한 뒤 GET으로 가져간다
+    shot = tv_devices.screen_image(cid, index, request.remote_addr, request.method == "GET")
+    if shot is None:
+        return "", 404
+    return shot, 200, {"Content-Type": "image/jpeg", "transferMode.dlna.org": "Interactive",
+                       "contentFeatures.dlna.org": tv_devices.tv_screen.DLNA_FEATURES}
+
+
 @app.post("/api/tv/mirror")
 def tv_mirror():
     err = _local_only()
